@@ -7,6 +7,9 @@ const path = require('path');
 let cfg = { play: 45, rest: 15, alarm: 2, daily: 180, code: 'baba1234', autostart: false };
 let usage = {}, locks = [], widget, panel, typed = '', warned = false, last = Date.now();
 let cfgFile, useFile;
+let paused = false, pausedAt = 0;
+// ادامه با اولین کلیک یا کلید (نیم ثانیه اول نادیده گرفته می‌شود تا خود کلیک Pause حساب نشود)
+const resume = () => { if (paused && Date.now() - pausedAt > 500) paused = false; };
 
 const read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 const write = (f, v) => fs.writeFileSync(f, JSON.stringify(v, null, 2));
@@ -47,7 +50,7 @@ function lock(title, left) {
       });
       beep();
     });
-  }
+  }baba1234
   locks.forEach(w => w.webContents.send('lock', lockInfo));
 }
 function unlock() {
@@ -80,7 +83,7 @@ function tick() {
   const dt = Math.min((Date.now() - last) / 1000, 5);
   last = Date.now();
   const d = today();
-  if (!panel) {
+  if (!panel && !paused) {
     if (dailyLeft() <= 0) lock('زمان بازی امروز تمام شد', null);
     else if (d.rest > 0) {
       d.rest -= dt;
@@ -98,7 +101,7 @@ function tick() {
     write(useFile, usage);
   }
   widget.webContents.send('info',
-    `بازی امروز: ${fmt(d.played)}\nمانده از امروز: ${fmt(dailyLeft())}\nتا استراحت بعدی: ${fmt(Math.min(cfg.play * 60 - d.cycle, dailyLeft()))}`);
+    `بازی امروز: ${fmt(d.played)}\nمانده از امروز: ${fmt(dailyLeft())}\nتا استراحت بعدی: ${fmt(Math.min(cfg.play * 60 - d.cycle, dailyLeft()))}`, paused);
 }
 
 function settings() {
@@ -117,6 +120,7 @@ function parent() {
   settings();
 }
 
+ipcMain.on('pause', () => { if (!locked) { paused = true; pausedAt = Date.now(); } });
 ipcMain.handle('get', () => ({ cfg, usage }));
 ipcMain.on('save', (e, v) => {
   cfg = v;
@@ -137,7 +141,7 @@ else app.whenReady().then(() => {
   usage = read(useFile, {});
 
   const a = screen.getPrimaryDisplay().workArea;
-  widget = win('widget.html', { x: a.x + a.width - 290, y: a.y + a.height - 120, width: 280, height: 110,
+  widget = win('widget.html', { x: a.x + a.width - 290, y: a.y + a.height - 160, width: 280, height: 150,
     frame: false, focusable: false, skipTaskbar: true, resizable: false, show: false });
   widget.webContents.once('did-finish-load', () => {
     widget.showInactive();
@@ -151,7 +155,9 @@ else app.whenReady().then(() => {
     const m = name.match(/^(?:Numpad)?([A-Z0-9])$/);
     if (m) chars[c] = m[1].toLowerCase();
   }
+  uIOhook.on('mousedown', resume);
   uIOhook.on('keydown', e => {
+    resume();
     if (!chars[e.keycode]) return;
     typed = (typed + chars[e.keycode]).slice(-cfg.code.length);
     if (typed === cfg.code) { typed = ''; parent(); }

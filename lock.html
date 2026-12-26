@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><body dir="rtl" style="margin:0;font-family:Tahoma;background:#101830;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;height:100vh;overflow:hidden">
+<h1 id="a"></h1><div id="b" dir="ltr" style="font:140px Consolas;color:#4ade80"></div>
+<script>
+require('electron').ipcRenderer.on('lock', (e, v) => {
+  a.textContent = v.title;
+  const s = Math.max(0, Math.floor(v.left));
+  b.textContent = v.left === null ? '' : String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+});
+</script>

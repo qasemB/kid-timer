@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><body dir="rtl" style="margin:0;font-family:Tahoma;background:#101830;color:#fff;display:grid;place-items:center;height:100vh;white-space:pre-line;text-align:center;line-height:1.8;overflow:hidden">
+<div id="t"></div>
+<script>
+const { ipcRenderer } = require('electron');
+ipcRenderer.on('info', (e, s) => t.textContent = s);
+ipcRenderer.on('beep', () => new Audio('alarm.mp3').play());
+</script>

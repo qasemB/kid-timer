@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><body dir="rtl" style="margin:0;font-family:Tahoma;background:#101830;color:#fff;padding:20px">
+<div id="f"></div>
+<p><label><input type="checkbox" id="auto"> اجرا با روشن شدن ویندوز (در نسخه‌ی exe)</label></p>
+<button id="ok">ذخیره</button> <button id="reset">صفر کردن امروز</button> <button id="quit">خروج کامل</button>
+<h4>بازی ۷ روز اخیر (دقیقه)</h4><pre id="h" dir="ltr"></pre>
+<script>
+const { ipcRenderer } = require('electron');
+const names = { play: 'زمان بازی (دقیقه)', rest: 'زمان استراحت (دقیقه)', alarm: 'آلارم چند دقیقه قبل',
+  daily: 'سقف روزانه (دقیقه)', code: 'رمز مخفی (انگلیسی/عدد)' };
+for (const k in names) f.insertAdjacentHTML('beforeend', '<p>' + names[k] + '<br><input id="' + k + '"></p>');
+const el = id => document.getElementById(id);
+ipcRenderer.invoke('get').then(({ cfg, usage }) => {
+  for (const k in names) el(k).value = cfg[k];
+  el('auto').checked = cfg.autostart;
+  h.textContent = Object.keys(usage).sort().slice(-7).map(d => d + ' : ' + Math.floor(usage[d].played / 60)).join('\n');
+});
+el('ok').onclick = () => {
+  const v = { autostart: el('auto').checked, code: el('code').value.trim().toLowerCase() };
+  for (const k of ['play', 'rest', 'alarm', 'daily']) v[k] = Number(el(k).value);
+  const good = v.play > 0 && v.rest > 0 && v.daily > 0 && v.alarm >= 0 && v.alarm < v.play && /^[a-z0-9]{4,}$/.test(v.code);
+  if (good) ipcRenderer.send('save', v); else alert('مقادیر را درست وارد کنید (رمز حداقل ۴ کاراکتر)');
+};
+el('reset').onclick = () => ipcRenderer.send('reset');
+el('quit').onclick = () => ipcRenderer.send('quit');
+</script>

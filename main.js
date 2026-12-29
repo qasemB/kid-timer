@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -33,29 +33,74 @@ function shell(method, done) {
     { windowsHide: true }, () => done && done());
 }
 
+// مسدود کردن موس و کلیدها (به جز حروف و اعداد) با یک پردازش کمکی ویندوز
+const BLOCKER = `
+using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Windows.Forms;
+public static class Blocker {
+  delegate IntPtr Hook(int n, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, Hook f, IntPtr m, uint t);
+  [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int n, IntPtr w, IntPtr l);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string n);
+  static Hook keys, mouse;
+  public static void Run(int parent) {
+    keys = (n, w, l) => {
+      if (n < 0) return CallNextHookEx(IntPtr.Zero, n, w, l);
+      int vk = Marshal.ReadInt32(l);
+      bool ok = (vk >= 0x30 && vk <= 0x39) || (vk >= 0x41 && vk <= 0x5A) || (vk >= 0x60 && vk <= 0x69);
+      return ok ? CallNextHookEx(IntPtr.Zero, n, w, l) : (IntPtr)1;
+    };
+    mouse = (n, w, l) => n < 0 ? CallNextHookEx(IntPtr.Zero, n, w, l) : (IntPtr)1;
+    IntPtr mod = GetModuleHandle(null);
+    SetWindowsHookEx(13, keys, mod, 0);
+    SetWindowsHookEx(14, mouse, mod, 0);
+    Process app = Process.GetProcessById(parent);
+    Timer t = new Timer(); t.Interval = 1000;
+    t.Tick += (s, e) => { if (app.HasExited) Application.Exit(); };
+    t.Start();
+    Application.Run();
+  }
+}`;
+let blocker = null;
+function block() {
+  const script = `Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+${BLOCKER}
+'@
+[Blocker]::Run(${process.pid})`;
+  blocker = spawn('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+    { windowsHide: true, stdio: 'ignore' });
+}
+function unblock() {
+  if (blocker) blocker.kill();
+  blocker = null;
+}
+
 let locked = false, lockInfo = {};
 function lock(title, left) {
   lockInfo = { title, left };
   if (!locked) {
     locked = true;
+    block();
     shell('MinimizeAll', () => {
       if (!locked) return;
       locks = screen.getAllDisplays().map(d => {
-        const w = win('lock.html', { ...d.bounds, frame: false, skipTaskbar: true, resizable: false,
-          movable: false, minimizable: false, closable: false, backgroundColor: '#101830' });
+        const w = win('lock.html', { ...d.bounds, frame: false, skipTaskbar: true, thickFrame: false,
+          enableLargerThanScreen: true, movable: false, minimizable: false, closable: false, backgroundColor: '#101830' });
+        w.setBounds(d.bounds);
+        w.setFullScreen(true);
         w.setKiosk(true);
         w.setAlwaysOnTop(true, 'screen-saver');
-        w.setOpacity(0.6);
+        w.setOpacity(0.85);
         return w;
       });
       beep();
     });
-  }baba1234
+  }
   locks.forEach(w => w.webContents.send('lock', lockInfo));
 }
 function unlock() {
   if (!locked) return;
   locked = false;
+  unblock();
   locks.forEach(w => w.destroy());
   locks = [];
   shell('UndoMinimizeAll');
